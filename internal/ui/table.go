@@ -13,26 +13,32 @@ func (t *Terminal) Table(headers []string, rows [][]string) {
 	if len(headers) == 0 {
 		return
 	}
+	// Measure every cell once; reuse the lengths for padding below.
+	headerLens := make([]int, len(headers))
 	widths := make([]int, len(headers))
 	for i, h := range headers {
-		widths[i] = visibleLen(h)
+		headerLens[i] = visibleLen(h)
+		widths[i] = headerLens[i]
 	}
-	for _, row := range rows {
+	rowLens := make([][]int, len(rows))
+	for r, row := range rows {
+		rowLens[r] = make([]int, len(row))
 		for i, cell := range row {
-			if i < len(widths) && visibleLen(cell) > widths[i] {
-				widths[i] = visibleLen(cell)
+			rowLens[r][i] = visibleLen(cell)
+			if i < len(widths) && rowLens[r][i] > widths[i] {
+				widths[i] = rowLens[r][i]
 			}
 		}
 	}
 
-	formatRow := func(cells []string) string {
+	formatRow := func(cells []string, lens []int) string {
 		var b strings.Builder
 		for i, cell := range cells {
 			if i > 0 {
 				b.WriteString("  ")
 			}
 			if i < len(widths) {
-				b.WriteString(pad(cell, widths[i]))
+				b.WriteString(pad(cell, widths[i], lens[i]))
 			} else {
 				b.WriteString(cell)
 			}
@@ -40,13 +46,13 @@ func (t *Terminal) Table(headers []string, rows [][]string) {
 		return strings.TrimRight(b.String(), " ")
 	}
 
-	headerRow := formatRow(headers)
+	headerRow := formatRow(headers, headerLens)
 	_, _ = fmt.Fprintln(t.out, headerRow)
 	if t.isTTY {
 		_, _ = fmt.Fprintln(t.out, strings.Repeat("─", visibleLen(headerRow)))
 	}
-	for _, row := range rows {
-		_, _ = fmt.Fprintln(t.out, formatRow(row))
+	for r, row := range rows {
+		_, _ = fmt.Fprintln(t.out, formatRow(row, rowLens[r]))
 	}
 }
 
@@ -69,9 +75,9 @@ func visibleLen(s string) int {
 	return n
 }
 
-func pad(s string, w int) string {
-	if v := visibleLen(s); v < w {
-		return s + strings.Repeat(" ", w-v)
+func pad(s string, w, length int) string {
+	if length < w {
+		return s + strings.Repeat(" ", w-length)
 	}
 	return s
 }

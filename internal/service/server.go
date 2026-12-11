@@ -53,7 +53,7 @@ func (s *Server) Status(ctx context.Context) (*domain.ServerStatus, error) {
 // sessionRunning reports whether output contains a "pid.<name>" screen
 // listing for the exact session name, avoiding prefix false-positives.
 func sessionRunning(output, session string) bool {
-	for _, line := range strings.Split(output, "\n") {
+	for line := range strings.Lines(output) {
 		fields := strings.Fields(line)
 		if len(fields) == 0 {
 			continue
@@ -182,6 +182,8 @@ func (s *Server) waitForStatus(ctx context.Context, target bool, timeout int, la
 	start := time.Now()
 	ticker := time.NewTicker(2 * time.Second)
 	defer ticker.Stop()
+	deadline := time.NewTimer(time.Duration(timeout) * time.Second)
+	defer deadline.Stop()
 
 	for {
 		status, err := s.Status(ctx)
@@ -192,12 +194,11 @@ func (s *Server) waitForStatus(ctx context.Context, target bool, timeout int, la
 			s.logger.Info("Server "+label, zap.Duration("duration", time.Since(start)))
 			return nil
 		}
-		if time.Since(start) > time.Duration(timeout)*time.Second {
-			return fmt.Errorf("server failed to %s within %ds", label, timeout)
-		}
 		select {
 		case <-ctx.Done():
 			return ctx.Err()
+		case <-deadline.C:
+			return fmt.Errorf("server failed to %s within %ds", label, timeout)
 		case <-ticker.C:
 		}
 	}

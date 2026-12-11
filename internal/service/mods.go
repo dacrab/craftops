@@ -52,7 +52,7 @@ func (m *Mods) UpdateAll(ctx context.Context, force bool) *domain.ModUpdateResul
 		return res
 	}
 
-	workers := m.cfg.Mods.ConcurrentDownloads
+	workers := min(m.cfg.Mods.ConcurrentDownloads, len(sources))
 
 	var mu sync.Mutex
 	var wg sync.WaitGroup
@@ -108,18 +108,22 @@ func (m *Mods) ListInstalled() ([]domain.InstalledMod, error) {
 	return mods, nil
 }
 
-// HealthCheck verifies mods directory and API connectivity.
+// HealthCheck verifies mods directory and API connectivity. The API
+// check is skipped when no sources are configured.
 func (m *Mods) HealthCheck(ctx context.Context) []domain.HealthCheck {
 	total := len(m.cfg.Mods.ModrinthSources)
 	sourcesCheck := domain.HealthCheck{Name: "Mod sources", Status: domain.StatusOK, Message: fmt.Sprintf("%d sources", total)}
 	if total == 0 {
 		sourcesCheck.Status, sourcesCheck.Message = domain.StatusWarn, "None configured"
 	}
-	return []domain.HealthCheck{
+	checks := []domain.HealthCheck{
 		ui.CheckPath("Mods directory", m.cfg.Paths.Mods),
 		sourcesCheck,
-		m.checkAPI(ctx),
 	}
+	if total > 0 {
+		checks = append(checks, m.checkAPI(ctx))
+	}
+	return checks
 }
 
 func (m *Mods) downloadMod(ctx context.Context, file modrinthFile, force bool) (bool, error) {
@@ -167,6 +171,7 @@ func (m *Mods) downloadMod(ctx context.Context, file modrinthFile, force bool) (
 		defer func() { _ = resp.Body.Close() }()
 
 		if resp.StatusCode != http.StatusOK {
+			drainBody(resp.Body)
 			return &domain.APIError{URL: file.URL, StatusCode: resp.StatusCode, Message: "download failed"}
 		}
 

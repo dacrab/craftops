@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/url"
 	"path/filepath"
@@ -46,6 +47,13 @@ func (m *Mods) withRetry(ctx context.Context, op func() error) error {
 		}
 	}
 	return err
+}
+
+// drainBody discards a bounded amount of an error response body so the
+// underlying connection can be reused by the next retry instead of
+// paying for a fresh TCP/TLS handshake.
+func drainBody(body io.ReadCloser) {
+	_, _ = io.Copy(io.Discard, io.LimitReader(body, 1<<20))
 }
 
 // get performs a GET request with the Modrinth user agent.
@@ -106,6 +114,7 @@ func (m *Mods) fetchLatestVersion(ctx context.Context, projectID string) (modrin
 		defer func() { _ = resp.Body.Close() }()
 
 		if resp.StatusCode != http.StatusOK {
+			drainBody(resp.Body)
 			return &domain.APIError{URL: apiURL, StatusCode: resp.StatusCode, Message: "request failed"}
 		}
 		return json.NewDecoder(resp.Body).Decode(&versions)
