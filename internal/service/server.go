@@ -147,15 +147,12 @@ func (s *Server) HealthCheck(_ context.Context) []domain.HealthCheck {
 	}
 
 	serverJar := filepath.Join(s.cfg.Paths.Server, s.cfg.Server.JarName)
+	jarCheck := domain.HealthCheck{Name: "Server JAR", Status: domain.StatusError, Message: "Not found"}
 	if info, err := os.Stat(serverJar); err == nil && !info.IsDir() {
-		checks = append(checks, domain.HealthCheck{
-			Name:    "Server JAR",
-			Status:  domain.StatusOK,
-			Message: "Found (" + ui.FormatSize(info.Size()) + ")",
-		})
-	} else {
-		checks = append(checks, domain.HealthCheck{Name: "Server JAR", Status: domain.StatusError, Message: "Not found"})
+		jarCheck.Status = domain.StatusOK
+		jarCheck.Message = "Found (" + ui.FormatSize(info.Size()) + ")"
 	}
+	checks = append(checks, jarCheck)
 
 	return append(checks, binaryCheck("Java Runtime", "java"), binaryCheck("GNU screen", "screen"))
 }

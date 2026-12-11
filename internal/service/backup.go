@@ -131,11 +131,9 @@ func (b *Backup) HealthCheck(_ context.Context) []domain.HealthCheck {
 	if !b.cfg.Backup.Enabled {
 		return []domain.HealthCheck{{Name: "Backup system", Status: domain.StatusWarn, Message: "Disabled"}}
 	}
-	var retentionCheck domain.HealthCheck
-	if b.cfg.Backup.MaxBackups <= 0 {
-		retentionCheck = domain.HealthCheck{Name: "Backup retention", Status: domain.StatusOK, Message: "Unlimited"}
-	} else {
-		retentionCheck = domain.HealthCheck{Name: "Backup retention", Status: domain.StatusOK, Message: fmt.Sprintf("Keeping %d backups", b.cfg.Backup.MaxBackups)}
+	retentionCheck := domain.HealthCheck{Name: "Backup retention", Status: domain.StatusOK, Message: "Unlimited"}
+	if limit := b.cfg.Backup.MaxBackups; limit > 0 {
+		retentionCheck.Message = fmt.Sprintf("Keeping %d backups", limit)
 	}
 	return []domain.HealthCheck{
 		ui.CheckPath("Backups directory", b.cfg.Paths.Backups),
@@ -155,13 +153,10 @@ func (b *Backup) createArchive(ctx context.Context) (string, error) {
 		return "", err
 	}
 
-	gzLevel := b.cfg.Backup.CompressionLevel
-	if gzLevel < gzip.NoCompression || gzLevel > gzip.BestCompression {
-		gzLevel = gzip.DefaultCompression
-	}
-
-	gzWriter, err := gzip.NewWriterLevel(file, gzLevel)
+	gzWriter, err := gzip.NewWriterLevel(file, b.cfg.Backup.CompressionLevel)
 	if err != nil {
+		_ = file.Close()
+		_ = os.Remove(backupPath)
 		return "", err
 	}
 	tarWriter := tar.NewWriter(gzWriter)

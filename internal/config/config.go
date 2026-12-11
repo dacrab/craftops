@@ -201,26 +201,36 @@ func (c *Config) SaveConfig(configPath string) error {
 	return nil
 }
 
+// normalizeChoice validates a value against the allowed choices and returns
+// its case-normalized form.
+func normalizeChoice(name, value string, allowed []string, normalize func(string) string) (string, error) {
+	normalized := normalize(value)
+	if !slices.Contains(allowed, normalized) {
+		return "", fmt.Errorf("invalid %s: %s. Must be one of %v", name, value, allowed)
+	}
+	return normalized, nil
+}
+
 // Validate checks that all settings are within supported bounds and normalizes case.
 func (c *Config) Validate() error {
-	valid := []string{"fabric", "forge", "quilt", "neoforge"}
-	modloader := strings.ToLower(c.Minecraft.Modloader)
-	if !slices.Contains(valid, modloader) {
-		return fmt.Errorf("unsupported modloader: %s. Must be one of %v", c.Minecraft.Modloader, valid)
+	modloader, err := normalizeChoice("modloader", c.Minecraft.Modloader,
+		[]string{"fabric", "forge", "quilt", "neoforge"}, strings.ToLower)
+	if err != nil {
+		return err
 	}
 	c.Minecraft.Modloader = modloader
 
-	validLevels := []string{"DEBUG", "INFO", "WARN", "ERROR"}
-	level := strings.ToUpper(c.Logging.Level)
-	if !slices.Contains(validLevels, level) {
-		return fmt.Errorf("invalid log level: %s. Must be one of %v", c.Logging.Level, validLevels)
+	level, err := normalizeChoice("log level", c.Logging.Level,
+		[]string{"DEBUG", "INFO", "WARN", "ERROR"}, strings.ToUpper)
+	if err != nil {
+		return err
 	}
 	c.Logging.Level = level
 
-	validFormats := []string{"json", "text"}
-	format := strings.ToLower(c.Logging.Format)
-	if !slices.Contains(validFormats, format) {
-		return fmt.Errorf("invalid log format: %s. Must be one of %v", c.Logging.Format, validFormats)
+	format, err := normalizeChoice("log format", c.Logging.Format,
+		[]string{"json", "text"}, strings.ToLower)
+	if err != nil {
+		return err
 	}
 	c.Logging.Format = format
 

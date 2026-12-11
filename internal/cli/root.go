@@ -99,43 +99,37 @@ func loggerWarnf(format string, args ...any) {
 
 type appContextKey struct{}
 
-var rootCmd = &cobra.Command{
-	Use:               "craftops",
-	Short:             "Modern Minecraft server operations and mod management",
-	SilenceErrors:     true,
-	SilenceUsage:      true,
-	PersistentPreRunE: initApp,
+func newRootCmd() *cobra.Command {
+	root := &cobra.Command{
+		Use:               "craftops",
+		Short:             "Modern Minecraft server operations and mod management",
+		SilenceErrors:     true,
+		SilenceUsage:      true,
+		PersistentPreRunE: initApp,
+		Run:               func(cmd *cobra.Command, _ []string) { _ = cmd.Help() },
+	}
+	root.PersistentFlags().String("config", "", "config file path")
+	root.PersistentFlags().Bool("debug", false, "enable debug mode")
+	root.PersistentFlags().Bool("dry-run", false, "show what would be done")
+	root.Version = buildinfo.Version
+	root.SetVersionTemplate("CraftOps v{{.Version}}\n")
+
+	root.AddCommand(newServerCmd(), newModsCmd(), newBackupCmd(), newHealthCmd(), newInitCmd())
+	return root
 }
 
-func init() {
-	rootCmd.PersistentFlags().String("config", "", "config file path")
-	rootCmd.PersistentFlags().Bool("debug", false, "enable debug mode")
-	rootCmd.PersistentFlags().Bool("dry-run", false, "show what would be done")
-	rootCmd.Version = buildinfo.Version
-	rootCmd.SetVersionTemplate("CraftOps v{{.Version}}\n")
-	rootCmd.Run = func(cmd *cobra.Command, _ []string) { _ = cmd.Help() }
-
-	rootCmd.AddCommand(serverCmd, modsCmd, backupCmd, healthCmd, initCmd)
-	serverCmd.AddCommand(serverStartCmd, serverStopCmd, serverRestartCmd, serverStatusCmd)
-	modsCmd.AddCommand(modsUpdateCmd, modsListCmd)
-	backupCmd.AddCommand(backupCreateCmd, backupListCmd, backupDeleteCmd)
-
-	modsUpdateCmd.Flags().Bool("force", false, "force update even if mod is current")
-	modsUpdateCmd.Flags().Bool("no-backup", false, "skip pre-update backup")
-	initCmd.Flags().StringP("output", "o", "", "config file output path")
-	initCmd.Flags().Bool("force", false, "overwrite existing config file")
-}
-
-// Execute runs the root command. The app is closed after the command
-// completes, including on error paths where cobra skips post-run hooks.
-func Execute(ctx context.Context) error {
+// Execute runs the root command with the given arguments. The app is closed
+// after the command completes, including on error paths where cobra skips
+// post-run hooks.
+func Execute(ctx context.Context, args []string) error {
+	root := newRootCmd()
+	root.SetArgs(args)
 	defer func() {
-		if a := appFrom(rootCmd); a != nil {
+		if a := appFrom(root); a != nil {
 			a.Close()
 		}
-		rootCmd.SetContext(ctx)
 	}()
-	return rootCmd.ExecuteContext(ctx)
+	return root.ExecuteContext(ctx)
 }
 
 func initApp(cmd *cobra.Command, _ []string) error {

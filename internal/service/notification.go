@@ -86,21 +86,17 @@ func (n *Notification) SendRestartWarnings(ctx context.Context) error {
 // HealthCheck verifies webhook configuration.
 func (n *Notification) HealthCheck(_ context.Context) []domain.HealthCheck {
 	webhook := n.cfg.Notifications.DiscordWebhook
-	var webhookCheck domain.HealthCheck
+	webhookCheck := domain.HealthCheck{Name: webhookHealthName, Status: domain.StatusOK, Message: "Configured"}
 	switch {
 	case webhook == "":
-		webhookCheck = domain.HealthCheck{Name: webhookHealthName, Status: domain.StatusWarn, Message: "Not configured"}
+		webhookCheck.Status, webhookCheck.Message = domain.StatusWarn, "Not configured"
 	case !strings.HasPrefix(webhook, "https://discord.com/api/webhooks/"):
-		webhookCheck = domain.HealthCheck{Name: webhookHealthName, Status: domain.StatusError, Message: "Invalid URL format"}
-	default:
-		webhookCheck = domain.HealthCheck{Name: webhookHealthName, Status: domain.StatusOK, Message: "Configured"}
+		webhookCheck.Status, webhookCheck.Message = domain.StatusError, "Invalid URL format"
 	}
 
-	var settingsCheck domain.HealthCheck
+	settingsCheck := domain.HealthCheck{Name: "Notification settings", Status: domain.StatusOK, Message: "Configured"}
 	if !n.cfg.Notifications.ErrorNotifications && !n.cfg.Notifications.SuccessNotifications {
-		settingsCheck = domain.HealthCheck{Name: "Notification settings", Status: domain.StatusWarn, Message: "All disabled"}
-	} else {
-		settingsCheck = domain.HealthCheck{Name: "Notification settings", Status: domain.StatusOK, Message: "Configured"}
+		settingsCheck.Status, settingsCheck.Message = domain.StatusWarn, "All disabled"
 	}
 
 	return []domain.HealthCheck{webhookCheck, settingsCheck}

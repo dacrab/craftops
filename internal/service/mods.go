@@ -48,17 +48,9 @@ func NewMods(cfg *config.Config, logger *zap.Logger) *Mods {
 	}
 }
 
-func (m *Mods) userAgent() string {
-	return "craftops/" + buildinfo.Version
-}
-
 // requestCtx bounds a metadata/health API call by cfg.Mods.Timeout.
 func (m *Mods) requestCtx(ctx context.Context) (context.Context, context.CancelFunc) {
-	timeout := m.cfg.Mods.Timeout
-	if timeout <= 0 {
-		timeout = 10
-	}
-	return context.WithTimeout(ctx, time.Duration(timeout)*time.Second)
+	return context.WithTimeout(ctx, time.Duration(m.cfg.Mods.Timeout)*time.Second)
 }
 
 // UpdateAll downloads the latest versions of all configured mods concurrently.
@@ -76,18 +68,13 @@ func (m *Mods) UpdateAll(ctx context.Context, force bool) *domain.ModUpdateResul
 	}
 
 	workers := m.cfg.Mods.ConcurrentDownloads
-	if workers < 1 {
-		workers = 1
-	}
 
 	var mu sync.Mutex
 	var wg sync.WaitGroup
 	jobs := make(chan string)
 
-	wg.Add(workers)
 	for range workers {
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 			for src := range jobs {
 				updated, name, err := m.updateMod(ctx, src, force)
 				if name == "" {
@@ -104,7 +91,7 @@ func (m *Mods) UpdateAll(ctx context.Context, force bool) *domain.ModUpdateResul
 				}
 				mu.Unlock()
 			}
-		}()
+		})
 	}
 
 	for _, src := range sources {
@@ -142,11 +129,9 @@ func (m *Mods) ListInstalled() ([]domain.InstalledMod, error) {
 // HealthCheck verifies mods directory and API connectivity.
 func (m *Mods) HealthCheck(ctx context.Context) []domain.HealthCheck {
 	total := len(m.cfg.Mods.ModrinthSources)
-	var sourcesCheck domain.HealthCheck
+	sourcesCheck := domain.HealthCheck{Name: "Mod sources", Status: domain.StatusOK, Message: fmt.Sprintf("%d sources", total)}
 	if total == 0 {
-		sourcesCheck = domain.HealthCheck{Name: "Mod sources", Status: domain.StatusWarn, Message: "None configured"}
-	} else {
-		sourcesCheck = domain.HealthCheck{Name: "Mod sources", Status: domain.StatusOK, Message: fmt.Sprintf("%d sources", total)}
+		sourcesCheck.Status, sourcesCheck.Message = domain.StatusWarn, "None configured"
 	}
 	return []domain.HealthCheck{
 		ui.CheckPath("Mods directory", m.cfg.Paths.Mods),
@@ -184,7 +169,7 @@ func (m *Mods) get(ctx context.Context, rawURL string) (*http.Response, error) {
 	if err != nil {
 		return nil, err
 	}
-	req.Header.Set("User-Agent", m.userAgent())
+	req.Header.Set("User-Agent", "craftops/"+buildinfo.Version)
 	return m.client.Do(req)
 }
 

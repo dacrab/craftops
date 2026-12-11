@@ -15,10 +15,15 @@ import (
 	"craftops/internal/config"
 )
 
-// newModsWithBaseURL creates a Mods service targeting a test API server.
-func newModsWithBaseURL(cfg *config.Config, logger *zap.Logger, baseURL string) *Mods {
+// newTestMods creates a Mods service targeting a test API server with retries
+// disabled and short request deadlines.
+func newTestMods(cfg *config.Config, logger *zap.Logger, srv *httptest.Server, sources ...string) *Mods {
+	cfg.Mods.ModrinthSources = sources
+	cfg.Mods.MaxRetries = 0
+	cfg.Mods.Timeout = 5
 	m := NewMods(cfg, logger)
-	m.baseURL = strings.TrimRight(baseURL, "/")
+	m.baseURL = srv.URL + "/v2"
+	m.client = srv.Client()
 	return m
 }
 
@@ -72,13 +77,7 @@ func TestMods_UpdateAll_Downloads(t *testing.T) {
 		[]byte("FAKE_JAR_CONTENT"),
 	)
 
-	// Point the mods service at the mock server via NewModsWithBaseURL.
-	cfg.Mods.ModrinthSources = []string{"fabric-api"}
-	cfg.Mods.MaxRetries = 0
-	cfg.Mods.Timeout = 5
-
-	svc := newModsWithBaseURL(cfg, logger, srv.URL+"/v2")
-	svc.client = srv.Client()
+	svc := newTestMods(cfg, logger, srv, "fabric-api")
 
 	result := svc.UpdateAll(ctx, false)
 
@@ -110,15 +109,10 @@ func TestMods_UpdateAll_SkipsExisting(t *testing.T) {
 		[]byte("FAKE"),
 	)
 
-	cfg.Mods.ModrinthSources = []string{"sodium"}
-	cfg.Mods.MaxRetries = 0
-	cfg.Mods.Timeout = 5
-
 	// Pre-place the jar so it appears "already installed"
 	_ = os.WriteFile(filepath.Join(cfg.Paths.Mods, "mod-1.0.0.jar"), []byte("OLD"), 0o600)
 
-	svc := newModsWithBaseURL(cfg, logger, srv.URL+"/v2")
-	svc.client = srv.Client()
+	svc := newTestMods(cfg, logger, srv, "sodium")
 
 	result := svc.UpdateAll(ctx, false)
 	if len(result.SkippedMods) != 1 {
@@ -136,15 +130,10 @@ func TestMods_UpdateAll_ForceRedownload(t *testing.T) {
 		[]byte("NEW_CONTENT"),
 	)
 
-	cfg.Mods.ModrinthSources = []string{"sodium"}
-	cfg.Mods.MaxRetries = 0
-	cfg.Mods.Timeout = 5
-
 	// Pre-place old jar
 	_ = os.WriteFile(filepath.Join(cfg.Paths.Mods, "mod-1.0.0.jar"), []byte("OLD"), 0o600)
 
-	svc := newModsWithBaseURL(cfg, logger, srv.URL+"/v2")
-	svc.client = srv.Client()
+	svc := newTestMods(cfg, logger, srv, "sodium")
 
 	result := svc.UpdateAll(ctx, true) // force=true
 	if len(result.UpdatedMods) != 1 {
@@ -166,11 +155,7 @@ func TestMods_UpdateAll_API404(t *testing.T) {
 	}))
 	t.Cleanup(srv.Close)
 
-	cfg.Mods.ModrinthSources = []string{"nonexistent-mod"}
-	cfg.Mods.MaxRetries = 0
-	cfg.Mods.Timeout = 5
-
-	svc := newModsWithBaseURL(cfg, logger, srv.URL+"/v2")
+	svc := newTestMods(cfg, logger, srv, "nonexistent-mod")
 
 	result := svc.UpdateAll(ctx, false)
 	if len(result.FailedMods) != 1 {
@@ -187,11 +172,7 @@ func TestMods_UpdateAll_NoCompatibleVersions(t *testing.T) {
 	}))
 	t.Cleanup(srv.Close)
 
-	cfg.Mods.ModrinthSources = []string{"some-mod"}
-	cfg.Mods.MaxRetries = 0
-	cfg.Mods.Timeout = 5
-
-	svc := newModsWithBaseURL(cfg, logger, srv.URL+"/v2")
+	svc := newTestMods(cfg, logger, srv, "some-mod")
 
 	result := svc.UpdateAll(ctx, false)
 	if len(result.FailedMods) != 1 {
@@ -289,9 +270,6 @@ func TestMods_UpdateAll_SendsJSONArrayFilters(t *testing.T) {
 	cfg, logger, ctx := setup(t)
 	cfg.Minecraft.Version = "1.20.1"
 	cfg.Minecraft.Modloader = "fabric"
-	cfg.Mods.ModrinthSources = []string{"fabric-api"}
-	cfg.Mods.MaxRetries = 0
-	cfg.Mods.Timeout = 5
 
 	var query string
 	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -311,8 +289,7 @@ func TestMods_UpdateAll_SendsJSONArrayFilters(t *testing.T) {
 	}))
 	t.Cleanup(srv.Close)
 
-	svc := newModsWithBaseURL(cfg, logger, srv.URL+"/v2")
-	svc.client = srv.Client()
+	svc := newTestMods(cfg, logger, srv, "fabric-api")
 	if result := svc.UpdateAll(ctx, false); len(result.FailedMods) > 0 {
 		t.Fatalf("unexpected failures: %v", result.FailedMods)
 	}
@@ -344,7 +321,7 @@ func TestMods_HealthCheck(t *testing.T) {
 	}))
 	t.Cleanup(srv.Close)
 
-	svc := newModsWithBaseURL(cfg, logger, srv.URL+"/v2")
+	svc := newTestMods(cfg, logger, srv)
 
 	checks := svc.HealthCheck(ctx)
 	if len(checks) < 2 {
