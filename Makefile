@@ -20,7 +20,7 @@ test:
 
 lint:
 	@command -v golangci-lint >/dev/null || { echo "Error: golangci-lint is not installed"; exit 1; }
-	golangci-lint run -c .github/.golangci.yml
+	golangci-lint run
 
 fmt:
 	gofmt -w .

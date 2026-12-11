@@ -31,12 +31,6 @@ type ServerStatus struct {
 	IsRunning   bool
 }
 
-// ModInfo holds metadata for a mod version from Modrinth.
-type ModInfo struct {
-	DownloadURL string
-	Filename    string
-}
-
 // ModUpdateResult aggregates outcomes of a bulk mod update.
 type ModUpdateResult struct {
 	UpdatedMods []string

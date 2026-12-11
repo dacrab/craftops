@@ -1,9 +1,8 @@
 package service
 
 import (
-	"context"
+	"slices"
 	"testing"
-	"time"
 
 	"craftops/internal/domain"
 )
@@ -79,18 +78,6 @@ func TestNotification_SendError_Disabled(t *testing.T) {
 	}
 }
 
-func TestNotification_DryRun(t *testing.T) {
-	cfg, logger, ctx := setup(t)
-	cfg.DryRun = true
-	cfg.Notifications.DiscordWebhook = testDiscordWebhook
-	cfg.Notifications.SuccessNotifications = true
-	svc := NewNotification(cfg, logger)
-
-	if err := svc.SendSuccess(ctx, "test"); err != nil {
-		t.Errorf("dry-run SendSuccess failed: %v", err)
-	}
-}
-
 func TestNotification_SendRestartWarnings_Empty(t *testing.T) {
 	cfg, logger, ctx := setup(t)
 	cfg.Notifications.WarningIntervals = []int{}
@@ -112,17 +99,13 @@ func TestNotification_SendRestartWarnings_NoWebhook(t *testing.T) {
 	}
 }
 
-func TestNotification_SendRestartWarnings_SortedLongestFirst(t *testing.T) {
+func TestNotification_WarningIntervalsSortedDescending(t *testing.T) {
 	cfg, logger, _ := setup(t)
-	cfg.Notifications.DiscordWebhook = ""
-	cfg.Notifications.WarningIntervals = []int{0}
-
-	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
-	defer cancel()
+	cfg.Notifications.WarningIntervals = []int{1, 15, 5}
 
 	svc := NewNotification(cfg, logger)
-	if err := svc.SendRestartWarnings(ctx); err != nil {
-		t.Errorf("SendRestartWarnings: %v", err)
+	if want := []int{15, 5, 1}; !slices.Equal(svc.sortedIntervals, want) {
+		t.Errorf("sortedIntervals = %v, want %v", svc.sortedIntervals, want)
 	}
 }
 

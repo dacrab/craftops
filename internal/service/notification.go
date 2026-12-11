@@ -102,22 +102,6 @@ func (n *Notification) HealthCheck(_ context.Context) []domain.HealthCheck {
 	return []domain.HealthCheck{webhookCheck, settingsCheck}
 }
 
-type discordFooter struct {
-	Text string `json:"text"`
-}
-
-type discordEmbed struct {
-	Footer      discordFooter `json:"footer"`
-	Title       string        `json:"title"`
-	Description string        `json:"description"`
-	Timestamp   string        `json:"timestamp"`
-	Color       int           `json:"color"`
-}
-
-type discordPayload struct {
-	Embeds []discordEmbed `json:"embeds"`
-}
-
 func (n *Notification) sendDiscord(ctx context.Context, title, message string, color int) error {
 	if n.cfg.Notifications.DiscordWebhook == "" {
 		n.logger.Debug("Discord webhook not configured, skipping")
@@ -133,13 +117,25 @@ func (n *Notification) sendDiscord(ctx context.Context, title, message string, c
 		message = string(r[:1997]) + "..."
 	}
 
-	payload := discordPayload{
-		Embeds: []discordEmbed{{
+	type footer struct {
+		Text string `json:"text"`
+	}
+	type embed struct {
+		Title       string `json:"title"`
+		Description string `json:"description"`
+		Timestamp   string `json:"timestamp"`
+		Footer      footer `json:"footer"`
+		Color       int    `json:"color"`
+	}
+	payload := struct {
+		Embeds []embed `json:"embeds"`
+	}{
+		Embeds: []embed{{
 			Title:       title,
 			Description: message,
 			Color:       color,
 			Timestamp:   time.Now().UTC().Format(time.RFC3339),
-			Footer:      discordFooter{Text: "CraftOps"},
+			Footer:      footer{Text: "CraftOps"},
 		}},
 	}
 

@@ -13,6 +13,7 @@ import (
 	"go.uber.org/zap"
 
 	"craftops/internal/config"
+	"craftops/internal/domain"
 )
 
 // newTestMods creates a Mods service targeting a test API server with retries
@@ -151,7 +152,7 @@ func TestMods_UpdateAll_API404(t *testing.T) {
 	cfg, logger, ctx := setup(t)
 
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		http.NotFound(w, nil)
+		w.WriteHeader(http.StatusNotFound)
 	}))
 	t.Cleanup(srv.Close)
 
@@ -197,7 +198,8 @@ func TestMods_ListInstalled(t *testing.T) {
 	cfg, logger, _ := setup(t)
 	svc := NewMods(cfg, logger)
 
-	_ = os.WriteFile(filepath.Join(cfg.Paths.Mods, "fabric-api.jar"), []byte("jar"), 0o600)
+	content := []byte("fake jar content")
+	_ = os.WriteFile(filepath.Join(cfg.Paths.Mods, "fabric-api.jar"), content, 0o600)
 	_ = os.WriteFile(filepath.Join(cfg.Paths.Mods, "sodium.jar"), []byte("jar"), 0o600)
 	_ = os.WriteFile(filepath.Join(cfg.Paths.Mods, "readme.txt"), []byte("text"), 0o600)
 
@@ -206,7 +208,21 @@ func TestMods_ListInstalled(t *testing.T) {
 		t.Fatalf("ListInstalled error: %v", err)
 	}
 	if len(mods) != 2 {
-		t.Errorf("expected 2 mods, got %d", len(mods))
+		t.Fatalf("expected 2 mods, got %d", len(mods))
+	}
+	byName := make(map[string]domain.InstalledMod, len(mods))
+	for _, m := range mods {
+		byName[m.Name] = m
+	}
+	fabric, ok := byName["fabric-api"]
+	if !ok {
+		t.Fatal("fabric-api missing from installed mods")
+	}
+	if fabric.Size != int64(len(content)) {
+		t.Errorf("fabric-api size = %d, want %d", fabric.Size, len(content))
+	}
+	if _, ok := byName["sodium"]; !ok {
+		t.Error("sodium missing from installed mods")
 	}
 }
 
@@ -234,35 +250,11 @@ func TestParseProjectID(t *testing.T) {
 
 func TestMods_UpdateAll_NoSources(t *testing.T) {
 	cfg, logger, ctx := setup(t)
-	cfg.Mods.ModrinthSources = []string{}
 	svc := NewMods(cfg, logger)
 
 	result := svc.UpdateAll(ctx, false)
 	if len(result.UpdatedMods) != 0 || len(result.FailedMods) != 0 || len(result.SkippedMods) != 0 {
 		t.Error("expected empty results with no sources")
-	}
-}
-
-func TestMods_ListInstalled_Metadata(t *testing.T) {
-	cfg, logger, _ := setup(t)
-	svc := NewMods(cfg, logger)
-
-	content := []byte("fake jar content")
-	_ = os.WriteFile(filepath.Join(cfg.Paths.Mods, "fabric-api.jar"), content, 0o600)
-
-	mods, err := svc.ListInstalled()
-	if err != nil {
-		t.Fatalf("ListInstalled error: %v", err)
-	}
-	if len(mods) != 1 {
-		t.Fatalf("expected 1 mod, got %d", len(mods))
-	}
-	m := mods[0]
-	if m.Name != "fabric-api" {
-		t.Errorf("Name = %q, want %q", m.Name, "fabric-api")
-	}
-	if m.Size != int64(len(content)) {
-		t.Errorf("Size = %d, want %d", m.Size, len(content))
 	}
 }
 

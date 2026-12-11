@@ -246,9 +246,10 @@ func (b *Backup) addFiles(ctx context.Context, tw *tar.Writer) error {
 }
 
 // shouldExclude checks patterns using doublestar glob. Appends trailing slash
-// for directories so patterns like "cache/" match correctly.
+// for directories so patterns like "cache/" match correctly. Excluded
+// directories are pruned by the walk, so children are never visited.
 func (b *Backup) shouldExclude(relPath string, isDir bool) bool {
-	if !b.cfg.Backup.IncludeLogs && (relPath == "logs" || strings.HasPrefix(relPath, "logs/")) {
+	if !b.cfg.Backup.IncludeLogs && relPath == "logs" {
 		return true
 	}
 	matchPath := relPath
@@ -259,7 +260,7 @@ func (b *Backup) shouldExclude(relPath string, isDir bool) bool {
 		if matched, _ := doublestar.Match(pattern, matchPath); matched {
 			return true
 		}
-		if isDir && matchPath != relPath {
+		if isDir {
 			if matched, _ := doublestar.Match(pattern, relPath); matched {
 				return true
 			}

@@ -15,7 +15,6 @@ import (
 
 func TestBackup_Create(t *testing.T) {
 	cfg, logger, ctx := setup(t)
-	cfg.Backup.Enabled = true
 	svc := NewBackup(cfg, logger)
 
 	_ = os.WriteFile(filepath.Join(cfg.Paths.Server, "data.txt"), []byte("data"), 0o600)
@@ -44,7 +43,6 @@ func TestBackup_Create_Disabled(t *testing.T) {
 
 func TestBackup_Create_DryRun(t *testing.T) {
 	cfg, logger, ctx := setup(t)
-	cfg.Backup.Enabled = true
 	cfg.DryRun = true
 	svc := NewBackup(cfg, logger)
 
@@ -96,7 +94,6 @@ func TestBackup_List_SortedNewestFirst(t *testing.T) {
 
 func TestBackup_Retention(t *testing.T) {
 	cfg, logger, ctx := setup(t)
-	cfg.Backup.Enabled = true
 	cfg.Backup.MaxBackups = 2
 	svc := NewBackup(cfg, logger)
 
@@ -162,7 +159,6 @@ func TestBackup_HealthCheck_Disabled(t *testing.T) {
 
 func TestBackup_HealthCheck_Enabled(t *testing.T) {
 	cfg, logger, ctx := setup(t)
-	cfg.Backup.Enabled = true
 	svc := NewBackup(cfg, logger)
 
 	checks := svc.HealthCheck(ctx)
@@ -183,7 +179,6 @@ func TestBackup_HealthCheck_Enabled(t *testing.T) {
 
 func TestBackup_Create_InvalidServerDir(t *testing.T) {
 	cfg, logger, ctx := setup(t)
-	cfg.Backup.Enabled = true
 	cfg.Paths.Server = filepath.Join(t.TempDir(), "nonexistent")
 	svc := NewBackup(cfg, logger)
 
@@ -213,9 +208,7 @@ func TestBackup_List_IgnoresNonTarGz(t *testing.T) {
 
 func TestBackup_ExcludePatterns(t *testing.T) {
 	cfg, logger, ctx := setup(t)
-	cfg.Backup.Enabled = true
 	cfg.Backup.ExcludePatterns = []string{"*.log"}
-	cfg.Backup.IncludeLogs = false
 	svc := NewBackup(cfg, logger)
 
 	_ = os.WriteFile(filepath.Join(cfg.Paths.Server, "server.log"), []byte("log data"), 0o600)

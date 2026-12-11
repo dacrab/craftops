@@ -58,15 +58,14 @@ func sessionRunning(output, session string) bool {
 		if len(fields) == 0 {
 			continue
 		}
-		name := fields[0]
-		dot := strings.LastIndex(name, ".")
-		if dot <= 0 || dot == len(name)-1 {
+		pid, name, ok := strings.Cut(fields[0], ".")
+		if !ok {
 			continue
 		}
-		if _, err := strconv.Atoi(name[:dot]); err != nil {
+		if _, err := strconv.Atoi(pid); err != nil {
 			continue
 		}
-		if name[dot+1:] == session {
+		if name == session {
 			return true
 		}
 	}
@@ -90,8 +89,11 @@ func (s *Server) Start(ctx context.Context) error {
 	}
 
 	serverJar := filepath.Join(s.cfg.Paths.Server, s.cfg.Server.JarName)
-	if _, err := os.Stat(serverJar); errors.Is(err, os.ErrNotExist) {
-		return domain.ErrServerJarNotFound
+	if _, err := os.Stat(serverJar); err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return domain.ErrServerJarNotFound
+		}
+		return fmt.Errorf("server.start: %w", err)
 	}
 
 	javaArgs := slices.Concat(s.cfg.Server.JavaFlags, []string{"-jar", s.cfg.Server.JarName, "nogui"})

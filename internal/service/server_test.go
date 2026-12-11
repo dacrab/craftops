@@ -1,6 +1,7 @@
 package service
 
 import (
+	"context"
 	"os/exec"
 	"testing"
 )
@@ -47,22 +48,45 @@ func TestServer_Status_ReturnsResult(t *testing.T) {
 	}
 }
 
-func TestServer_Start_DryRun(t *testing.T) {
-	cfg, logger, ctx := setup(t)
-	cfg.DryRun = true
-	svc := NewServer(cfg, logger)
-
-	if err := svc.Start(ctx); err != nil {
-		t.Errorf("Start() dry-run error: %v", err)
+func TestServer_DryRun(t *testing.T) {
+	tests := []struct {
+		call func(*Server, context.Context) error
+		name string
+	}{
+		{(*Server).Start, "start"},
+		{(*Server).Stop, "stop"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			cfg, logger, ctx := setup(t)
+			cfg.DryRun = true
+			svc := NewServer(cfg, logger)
+			if err := tt.call(svc, ctx); err != nil {
+				t.Errorf("%s dry-run error: %v", tt.name, err)
+			}
+		})
 	}
 }
 
-func TestServer_Stop_DryRun(t *testing.T) {
-	cfg, logger, ctx := setup(t)
-	cfg.DryRun = true
-	svc := NewServer(cfg, logger)
-
-	if err := svc.Stop(ctx); err != nil {
-		t.Errorf("Stop() dry-run error: %v", err)
+func TestSessionRunning(t *testing.T) {
+	tests := []struct {
+		name    string
+		output  string
+		session string
+		want    bool
+	}{
+		{"matching session", "There is a screen on:\n\t12345.minecraft\t(Detached)\n1 Socket in /run/screen/S-user.\n", "minecraft", true},
+		{"no sessions", "No Sockets found in /run/screen/S-user.\n", "minecraft", false},
+		{"sibling prefix", "There is a screen on:\n\t12345.minecraft2\t(Detached)\n1 Socket in /run/screen/S-user.\n", "minecraft", false},
+		{"sibling suffix", "There is a screen on:\n\t12345.backup-minecraft\t(Detached)\n1 Socket in /run/screen/S-user.\n", "minecraft", false},
+		{"different session", "There is a screen on:\n\t12345.sodium\t(Detached)\n", "minecraft", false},
+		{"dotted session", "There is a screen on:\n\t12345.my.minecraft\t(Detached)\n", "my.minecraft", true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := sessionRunning(tt.output, tt.session); got != tt.want {
+				t.Errorf("sessionRunning(%q, %q) = %v, want %v", tt.output, tt.session, got, tt.want)
+			}
+		})
 	}
 }

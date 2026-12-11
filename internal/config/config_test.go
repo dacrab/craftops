@@ -23,9 +23,8 @@ func TestDefaultConfig(t *testing.T) {
 	}
 }
 
-func TestLoadAndSave(t *testing.T) {
-	tmpDir := t.TempDir()
-	path := filepath.Join(tmpDir, "config.toml")
+func TestLoadAndSaveRoundTrip(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.toml")
 
 	cfg := DefaultConfig()
 	cfg.Server.JarName = "test.jar"
@@ -44,6 +43,12 @@ func TestLoadAndSave(t *testing.T) {
 	}
 	if loaded.Minecraft.Version != "1.21.0" {
 		t.Errorf("Version: got %q, want %q", loaded.Minecraft.Version, "1.21.0")
+	}
+	if loaded.Logging.Level != "INFO" {
+		t.Errorf("log level not preserved: got %q, want INFO", loaded.Logging.Level)
+	}
+	if !slices.Contains([]string{"fabric", "forge", "quilt", "neoforge"}, loaded.Minecraft.Modloader) {
+		t.Errorf("unexpected modloader after round-trip: %q", loaded.Minecraft.Modloader)
 	}
 }
 
@@ -134,24 +139,5 @@ func TestSaveConfig_BadPath(t *testing.T) {
 	err := cfg.SaveConfig("/nonexistent/path/config.toml")
 	if err == nil {
 		t.Error("expected error saving to nonexistent path")
-	}
-}
-
-func TestLoadConfig_RoundTrip(t *testing.T) {
-	tmp := t.TempDir()
-	cfgPath := filepath.Join(tmp, "config.toml")
-	cfg := DefaultConfig()
-	_ = cfg.SaveConfig(cfgPath)
-
-	loaded, err := LoadConfig(cfgPath)
-	if err != nil {
-		t.Fatalf("LoadConfig with explicit path: %v", err)
-	}
-	validModloaders := []string{"fabric", "forge", "quilt", "neoforge"}
-	if !slices.Contains(validModloaders, loaded.Minecraft.Modloader) {
-		t.Errorf("unexpected modloader after round-trip: %q", loaded.Minecraft.Modloader)
-	}
-	if loaded.Logging.Level != "INFO" {
-		t.Errorf("expected log level INFO after round-trip, got %q", loaded.Logging.Level)
 	}
 }

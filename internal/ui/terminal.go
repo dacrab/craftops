@@ -10,8 +10,6 @@ import (
 
 	"github.com/fatih/color"
 	"golang.org/x/term"
-
-	"craftops/internal/domain"
 )
 
 // Terminal provides structured output with optional color and formatting.
@@ -34,38 +32,6 @@ var (
 func NewTerminal() *Terminal {
 	isTTY := term.IsTerminal(int(os.Stdout.Fd()))
 	return &Terminal{out: os.Stdout, isTTY: isTTY}
-}
-
-// TimeFormat is the human-readable timestamp layout used across the CLI.
-const TimeFormat = "2006-01-02 15:04:05"
-
-// FormatSize returns a human-readable file size (e.g. "4.2 MB").
-func FormatSize(bytes int64) string {
-	if bytes <= 0 {
-		return "0 B"
-	}
-	const unit = 1000
-	if bytes < unit {
-		return fmt.Sprintf("%d B", bytes)
-	}
-	div, exp := int64(unit), 0
-	for n := bytes / unit; n >= unit; n /= unit {
-		div *= unit
-		exp++
-	}
-	return fmt.Sprintf("%.1f %cB", float64(bytes)/float64(div), "kMGTPE"[exp])
-}
-
-// CheckPath verifies if a path exists and is a directory.
-func CheckPath(name, path string) domain.HealthCheck {
-	info, err := os.Stat(path)
-	if err != nil {
-		return domain.HealthCheck{Name: name, Status: domain.StatusWarn, Message: "Does not exist"}
-	}
-	if !info.IsDir() {
-		return domain.HealthCheck{Name: name, Status: domain.StatusError, Message: "Not a directory"}
-	}
-	return domain.HealthCheck{Name: name, Status: domain.StatusOK, Message: "OK"}
 }
 
 // Banner prints a prominent header.
@@ -160,91 +126,4 @@ func (t *Terminal) sprintWithColor(text string, c *color.Color) string {
 		return c.Sprint(text)
 	}
 	return text
-}
-
-// Table renders a simple aligned table.
-func (t *Terminal) Table(headers []string, rows [][]string) {
-	if len(headers) == 0 {
-		return
-	}
-	widths := make([]int, len(headers))
-	for i, h := range headers {
-		widths[i] = visibleLen(h)
-	}
-	for _, row := range rows {
-		for i, cell := range row {
-			if i < len(widths) && visibleLen(cell) > widths[i] {
-				widths[i] = visibleLen(cell)
-			}
-		}
-	}
-
-	formatRow := func(cells []string) string {
-		var b strings.Builder
-		for i, cell := range cells {
-			if i > 0 {
-				b.WriteString("  ")
-			}
-			if i < len(widths) {
-				b.WriteString(pad(cell, widths[i]))
-			} else {
-				b.WriteString(cell)
-			}
-		}
-		return strings.TrimRight(b.String(), " ")
-	}
-
-	headerRow := formatRow(headers)
-	_, _ = fmt.Fprintln(t.out, headerRow)
-	if t.isTTY {
-		_, _ = fmt.Fprintln(t.out, strings.Repeat("─", visibleLen(headerRow)))
-	}
-	for _, row := range rows {
-		_, _ = fmt.Fprintln(t.out, formatRow(row))
-	}
-}
-
-// visibleLen returns the rune count ignoring ANSI escape sequences.
-func visibleLen(s string) int {
-	n := 0
-	for i := 0; i < len(s); {
-		if s[i] == '\x1b' && i+1 < len(s) && s[i+1] == '[' {
-			i += 2
-			for i < len(s) && s[i] != 'm' {
-				i++
-			}
-			i++
-			continue
-		}
-		_, size := utf8.DecodeRuneInString(s[i:])
-		n++
-		i += size
-	}
-	return n
-}
-
-func pad(s string, w int) string {
-	if v := visibleLen(s); v < w {
-		return s + strings.Repeat(" ", w-v)
-	}
-	return s
-}
-
-// HealthCheckTable renders a diagnostic results table with colored status.
-func (t *Terminal) HealthCheckTable(checks []domain.HealthCheck) {
-	headers := []string{"Component", "Status", "Details"}
-	rows := make([][]string, len(checks))
-	for i, check := range checks {
-		status := string(check.Status)
-		switch check.Status {
-		case domain.StatusOK:
-			status = t.SuccessSprint(status)
-		case domain.StatusWarn:
-			status = t.WarningSprint(status)
-		case domain.StatusError:
-			status = t.ErrorSprint(status)
-		}
-		rows[i] = []string{check.Name, status, check.Message}
-	}
-	t.Table(headers, rows)
 }
