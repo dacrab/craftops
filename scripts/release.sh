@@ -15,7 +15,11 @@ case "$VERSION_TYPE" in
     ;;
 esac
 
-CURRENT_VERSION="$(git describe --tags --abbrev=0 --match 'v[0-9]*' 2>/dev/null || echo '0.0.0')"
+# Prefer the closest tag reachable from HEAD; fall back to the highest
+# semver tag overall (older tags may sit on rewritten history).
+CURRENT_VERSION="$(git describe --tags --abbrev=0 --match 'v[0-9]*' 2>/dev/null \
+  || git tag --sort=-v:refname --list 'v[0-9]*.[0-9]*.[0-9]*' | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | head -n 1 \
+  || echo '0.0.0')"
 CURRENT_VERSION="${CURRENT_VERSION#v}"
 
 if [[ ! "$CURRENT_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
