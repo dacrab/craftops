@@ -1,16 +1,4 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  "extends": [
-    "github>dacrab/renovate-config"
-  ],
-  "packageRules": [
-    {
-      "description": "Keep the go directive on the latest patch release so standard library security fixes are picked up. rangeStrategy is resolved before updates are classified, so it cannot be combined with matchUpdateTypes.",
-      "matchManagers": ["gomod"],
-      "matchDepNames": ["go"],
-      "matchDepTypes": ["golang"],
-      "rangeStrategy": "bump"
-    }
-  ],
-  "postUpdateOptions": ["gomodTidy"]
+  "extends": ["github>dacrab/renovate-config"]
 }
